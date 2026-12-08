@@ -1,0 +1,92 @@
+# Decrypts the results of an Agent testers run and publishes them as a static
+# report site on GitHub Pages, with no terminal: Actions > Reports > Run workflow.
+#
+# The results private key never leaves this job: RESULTS_PRIVATE_KEY (the contents
+# of ~/.mobile-agent-testers/<owner>_<repo>.pem created by setup.sh) is a repository
+# secret used only here, to open the encrypted `results-*` artifacts. It is checked
+# against results_public.pem first, so a wrong key fails in seconds instead of
+# publishing nothing.
+#
+# The site is public: run it only for results you are happy to publish. Leave the
+# secret empty and the workflow stops with an explanation.
+name: Reports
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Agent testers run ID (Actions > Agent testers > the run; the number in its URL)"
+        required: true
+      title:
+        description: "App name shown on the site (empty = the repository name)"
+        default: ""
+permissions:
+  actions: read      # download the artifacts of the run
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: python3 -m pip install -q cryptography pillow
+
+      - name: Private key, checked against results_public.pem
+        env:
+          RESULTS_PRIVATE_KEY: ${{ secrets.RESULTS_PRIVATE_KEY }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          case "$RUN_ID" in ""|*[!0-9]*) echo "::error::run_id must be the number of a run"; exit 1 ;; esac
+          if [ -z "$RESULTS_PRIVATE_KEY" ]; then
+            echo "::error::RESULTS_PRIVATE_KEY is empty: add the private key of this repo as a secret (Settings > Secrets and variables > Actions), then run this workflow again"
+            exit 1
+          fi
+          umask 077
+          KEY="$RUNNER_TEMP/results.pem"
+          printf '%s\n' "$RESULTS_PRIVATE_KEY" > "$KEY"
+          python3 - "$KEY" <<'PY'
+          import sys
+          from cryptography.hazmat.primitives import serialization
+          key = serialization.load_pem_private_key(open(sys.argv[1], "rb").read(), password=None).public_key()
+          pub = serialization.load_pem_public_key(open("results_public.pem", "rb").read())
+          if key.public_numbers() != pub.public_numbers():
+              sys.exit("This private key is not the one of results_public.pem: the results cannot be decrypted with it")
+          print("Private key matches results_public.pem")
+          PY
+
+      - name: Download, decrypt and summarize the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: python3 scripts/collect_mobile.py "$RUN_ID" "$RUNNER_TEMP/results.pem" "runs/$RUN_ID" --repo "$GITHUB_REPOSITORY"
+
+      - name: Build the static report site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          TITLE: ${{ inputs.title }}
+          REPO: ${{ github.repository }}
+        run: |
+          DATE=$(gh api "repos/$REPO/actions/runs/$RUN_ID" -q .created_at 2>/dev/null | cut -dT -f1 || true)
+          python3 scripts/report_site.py "runs/$RUN_ID" site \
+            --title "${TITLE:-${REPO#*/}}" ${DATE:+--date "$DATE"} --repo "$REPO" --run-id "$RUN_ID"
+          # Keep the downloadable summary next to the site
+          cp "runs/$RUN_ID/SUMMARY.md" site/SUMMARY.md
+          ls -R site | head -30
+        # a run with no result artifacts fails above with a readable message
+
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
