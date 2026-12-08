@@ -25,7 +25,7 @@ CRASH_RE = re.compile(
     re.I,
 )
 FATAL_LOG_RE = re.compile(
-    r"(FATAL EXCEPTION|AndroidRuntime|Uncaught\s+(?:SyntaxError|TypeError|ReferenceError)|ChunkLoadError|Object\.hasOwn is not a function)",
+    r"(FATAL EXCEPTION|AndroidRuntime:\s*(?:FATAL|E\b)|Process\s+com\.rajexam\.prep\s+has died|Uncaught\s+(?:SyntaxError|TypeError|ReferenceError)|ChunkLoadError|Object\.hasOwn is not a function)",
     re.I,
 )
 PERSONAL_API_RE = re.compile(r"(personalAiKeys|AI Engine Settings|AI Settings & Models|Use Custom API Key)", re.I)
@@ -187,14 +187,14 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
 
     def ensure_visible_above_bottom_nav(xml_src: str, pat, tag_prefix: str) -> tuple[dict | None, dict]:
         cand, ok = find_clickable(xml_src, pat, w, h)
-        if cand and ok and cand["centre"][1] < int(h * 0.86):
+        if cand and ok and cand["bounds"][3] < int(h * 0.85) and (cand["bounds"][3] - cand["bounds"][1]) >= 40:
             return cand, {"xml": xml_src, "w": w, "h": h}
         scroll_down()
         f_sc = capture(f"{tag_prefix}-scroll")
         cand2, ok2 = find_clickable(f_sc["xml"], pat, w, h)
-        if cand2 and ok2 and cand2["centre"][1] < int(h * 0.86):
+        if cand2 and ok2 and cand2["bounds"][3] < int(h * 0.85) and (cand2["bounds"][3] - cand2["bounds"][1]) >= 40:
             return cand2, f_sc
-        return (cand if (cand and ok) else None), f_sc
+        return (cand2 if (cand2 and ok2) else (cand if (cand and ok) else None)), f_sc
 
     def ensure_home(max_backs: int = 4) -> dict:
         f_cur = capture("nav-check-home")
@@ -321,6 +321,9 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
             tap_node(custom_btn, 1.8)
             f_custom = capture("07-custom-test-modal")
             st_custom, det_custom = check_frame_health("Create Custom Test", f_custom, issues)
+            if not re.search(r"Create Test|Custom Test|Select Subjects|Questions", f_custom["xml"], re.I):
+                st_custom = "FAIL"
+                det_custom = "Create Test modal title not rendered"
             record_feature("7. Custom 20-20 Test Modal", st_custom, det_custom, f_custom)
             close_custom, close_ok = find_clickable(f_custom["xml"], re.compile(r"^(Close create test|Go back|Close)$", re.I), w, h)
             if close_custom and close_ok:
@@ -343,38 +346,42 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
         else:
             record_feature("8. Current Affairs Section", "WARN", "Current Affairs card not visible", f)
 
-        # 9. Subjects Tab -> Subject -> Chapter -> MCQ Quiz Flow
+        # 9. Subjects Tab -> Subject -> Chapter -> Topic -> MCQ Quiz Flow
         subj_tab, subj_ok = find_clickable(f["xml"], re.compile(r"^Subjects$", re.I), w, h)
         if subj_tab and subj_ok:
             tap_node(subj_tab, 2.0)
             f_subj = capture("09-subjects-tab")
             st_subj, det_subj = check_frame_health("Subjects Tab", f_subj, issues)
-            # Pick first unlocked subject (has "Questions")
             sub_item, sub_item_ok = find_clickable(f_subj["xml"], re.compile(r"\d+\s+Questions?", re.I), w, h)
             quiz_detail = det_subj
             if sub_item and sub_item_ok:
                 tap_node(sub_item, 2.0)
                 f_chaps = capture("09b-chapters-list")
-                st_chap, det_chap = check_frame_health("Subject Chapters", f_chaps, issues)
-                # Pick first chapter/topic item (contains Question or numeric card)
-                chap_item, chap_ok = find_clickable(f_chaps["xml"], re.compile(r"Questions?|Practice|Start|PYQ", re.I), w, h)
+                st_chap, _ = check_frame_health("Subject Chapters", f_chaps, issues)
+                chap_item, chap_ok = find_clickable(f_chaps["xml"], re.compile(r"\d+\s+QUESTIONS?", re.I), w, h)
                 if chap_item and chap_ok:
-                    tap_node(chap_item, 2.2)
-                    f_quiz = capture("09c-mcq-session")
-                    st_quiz, det_quiz = check_frame_health("MCQ Practice Session", f_quiz, issues)
-                    # Try tapping first option A/B/C or Practice CTA if present
-                    opt_btn, opt_ok = find_clickable(f_quiz["xml"], re.compile(r"^(\(A\)|A\.|Start Practice|Attempt)", re.I), w, h)
-                    if opt_btn and opt_ok:
-                        tap_node(opt_btn, 1.5)
-                        f_opt = capture("09d-mcq-after-tap")
-                        st_opt, _ = check_frame_health("MCQ Option Interaction", f_opt, issues)
-                        quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Quiz({st_quiz}/{st_opt})"
+                    tap_node(chap_item, 2.0)
+                    f_topics = capture("09c-topics-list")
+                    st_top, _ = check_frame_health("Chapter Topics", f_topics, issues)
+                    topic_item, topic_ok = find_clickable(f_topics["xml"], re.compile(r"\d+\s+QUESTIONS?|PYQ|Practice", re.I), w, h)
+                    if topic_item and topic_ok:
+                        tap_node(topic_item, 2.2)
+                        f_quiz = capture("09d-mcq-session")
+                        st_quiz, _ = check_frame_health("MCQ Practice Session", f_quiz, issues)
+                        opt_btn, opt_ok = find_clickable(f_quiz["xml"], re.compile(r"^(\(?[A-E]\)?[\.\s]|A\.|Option|Start Practice)", re.I), w, h)
+                        if opt_btn and opt_ok:
+                            tap_node(opt_btn, 1.5)
+                            f_opt = capture("09e-mcq-after-tap")
+                            st_opt, _ = check_frame_health("MCQ Option Interaction", f_opt, issues)
+                            quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top}) -> Quiz({st_quiz}) -> Option({st_opt})"
+                        else:
+                            quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top}) -> Quiz({st_quiz})"
                     else:
-                        quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Quiz({st_quiz})"
+                        quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top})"
                 else:
                     quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap})"
             record_feature("9. Subjects -> Chapters -> MCQ Practice", st_subj, quiz_detail, f_subj)
-            f = ensure_home(max_backs=4)
+            f = ensure_home(max_backs=5)
         else:
             record_feature("9. Subjects -> Chapters -> MCQ Practice", "FAIL", "Subjects bottom tab missing", f)
 
@@ -470,22 +477,28 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
         ]
 
         for idx_d, (feat_title, pat, is_modal) in enumerate(drawer_items, start=1):
-            f_base = ensure_home(max_backs=2)
+            f_base = ensure_home(max_backs=3)
             menu_btn, menu_ok = find_clickable(f_base["xml"], re.compile(r"^Open menu drawer$", re.I), w, h)
+            if not (menu_btn and menu_ok):
+                press_back(1.2)
+                f_base = ensure_home(max_backs=2)
+                menu_btn, menu_ok = find_clickable(f_base["xml"], re.compile(r"^Open menu drawer$", re.I), w, h)
             if not (menu_btn and menu_ok):
                 record_feature(feat_title, "WARN", "Drawer toggle unavailable", f_base)
                 continue
             tap_node(menu_btn, 1.5)
             f_drawer = capture(f"15-drawer-open-{idx_d}")
             target_btn, target_ok = find_clickable(f_drawer["xml"], pat, w, h)
-            if not (target_btn and target_ok):
-                # Scroll drawer down once for lower items (Paper Scanner / About / Support)
-                phone.adb("shell", "input", "swipe", str(w // 3), str(int(h * 0.75)), str(w // 3), str(int(h * 0.25)), "350", quiet=True)
+            for scroll_try in range(2):
+                valid_height = target_btn and (target_btn["bounds"][3] - target_btn["bounds"][1]) >= 40 and target_btn["bounds"][3] < int(h * 0.90)
+                if target_btn and target_ok and valid_height:
+                    break
+                phone.adb("shell", "input", "swipe", str(w // 3), str(int(h * 0.68)), str(w // 3), str(int(h * 0.22)), "350", quiet=True)
                 time.sleep(1.0)
-                f_drawer = capture(f"15-drawer-scroll-{idx_d}")
+                f_drawer = capture(f"15-drawer-scroll-{idx_d}-{scroll_try + 1}")
                 target_btn, target_ok = find_clickable(f_drawer["xml"], pat, w, h)
 
-            if target_btn and target_ok:
+            if target_btn and target_ok and (target_btn["bounds"][3] - target_btn["bounds"][1]) >= 24:
                 tap_node(target_btn, 2.0)
                 f_dest = capture(f"15-dest-{idx_d}")
                 st_dest, det_dest = check_frame_health(feat_title, f_dest, issues)

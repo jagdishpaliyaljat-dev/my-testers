@@ -55,3 +55,6 @@ def test_check_frame_health_catches_error_boundary_and_overflow_and_personal_key
     assert "API key" in key_issues[0]["title"]
     assert "com.android.chrome" in fat.BROWSER_PKGS
     assert fat.BROWSER_WINDOW_RE.search("com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity")
+    assert not fat.FATAL_LOG_RE.search("12-08 22:24:55.060 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 0")
+    assert fat.FATAL_LOG_RE.search("E AndroidRuntime: FATAL EXCEPTION: main")
+    assert fat.FATAL_LOG_RE.search("chromium: Uncaught TypeError: Object.hasOwn is not a function")
