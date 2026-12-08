@@ -39,9 +39,9 @@ def find_google_button(xml_text: str, screen_w: int, screen_h: int):
         if len(bounds) != 4:
             continue
         x1, y1, x2, y2 = bounds
-        valid_box = x2 > x1 and y2 > y1 and (y2 - y1) >= 36
+        valid_box = x2 > x1 and y2 > y1 and (y2 - y1) >= 20
         cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-        on_screen = valid_box and 10 <= cx <= screen_w - 10 and 40 <= cy <= screen_h - 40
+        on_screen = valid_box and 10 <= cx <= screen_w - 10 and 40 <= cy <= screen_h - 20
         candidate = {"label": label[:120], "bounds": bounds, "centre": (cx, cy)}
         if best is None or (on_screen and not best_on_screen):
             best = candidate

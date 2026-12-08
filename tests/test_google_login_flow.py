@@ -27,6 +27,12 @@ class GoogleLoginFlowTests(unittest.TestCase):
         self.assertTrue(on_screen2)
         self.assertEqual(btn2["centre"], (540, 1885))
 
+        partial_nexus = '<hierarchy><node text="Continue with Google" clickable="true" bounds="[110,1764][971,1794]" /></hierarchy>'
+        btn3, on_screen3 = glt.find_google_button(partial_nexus, 1080, 1920)
+        self.assertIsNotNone(btn3)
+        self.assertTrue(on_screen3)
+        self.assertEqual(btn3["centre"], (540, 1779))
+
     def test_classify_post_tap_variants(self):
         code1, _ = glt.classify_post_tap(["Sign in - Google Accounts"], {"com.android.chrome"}, "mCurrentFocus=com.android.chrome", "")
         self.assertEqual(code1, "oauth_browser_handover")
