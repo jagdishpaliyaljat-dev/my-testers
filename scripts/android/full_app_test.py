@@ -201,7 +201,7 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
         for _ in range(max_backs):
             overlay_close, overlay_ok = find_clickable(
                 f_cur["xml"],
-                re.compile(r"^(Close create test|Close drawer|Back to Dashboard|Exit|Leave|Quit|Yes|Confirm Exit|End Session|Close|Dismiss)$", re.I),
+                re.compile(r"^(Close create test|Close drawer|Back to Dashboard|Submit & View Result|Exit|Leave|Quit|Yes|Confirm Exit|End Session|Close|Dismiss)$", re.I),
                 f_cur["w"],
                 f_cur["h"],
             )
@@ -211,7 +211,7 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
                 continue
             if re.search(r"Preparation Overview", f_cur["xml"], re.I):
                 return f_cur
-            home_tab, home_ok = find_clickable(f_cur["xml"], re.compile(r"^Home$", re.I), f_cur["w"], f_cur["h"])
+            home_tab, home_ok = find_clickable(f_cur["xml"], re.compile(r"^(Home|Back to Home|Back to home)$", re.I), f_cur["w"], f_cur["h"])
             if home_tab and home_ok:
                 tap_node(home_tab, 1.5)
                 f_cur = capture("back-to-home")
@@ -240,44 +240,18 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
         st_login, det_login = check_frame_health("Launch & Login UI", f, issues)
         record_feature("1. App Launch & Login Screen", st_login, det_login, f)
 
-        # 2. Native Google Sign-In In-App Verification (before Guest skip)
-        google_btn, google_ok = find_clickable(f["xml"], re.compile(r"Continue with Google|Sign in with Google", re.I), w, h)
-        if google_btn and google_ok:
-            tap_node(google_btn, 3.0)
-            f_google = capture("02-google-signin-inapp")
-            opened_browser = any(b in f_google["pkgs"] for b in BROWSER_PKGS) or bool(BROWSER_WINDOW_RE.search(f_google["focus"]))
-            if opened_browser:
-                issues.append({
-                    "title": "Google Sign-In opened external browser/Chrome Custom Tab instead of in-app",
-                    "severity": "blocker",
-                    "screens": [f_google["screen"]],
-                })
-                record_feature("2. Native Google Sign-In (In-App)", "FAIL", "Escaped to browser", f_google)
-            else:
-                record_feature("2. Native Google Sign-In (In-App)", "PASS", "Stayed 100% in-app (no Chrome/browser)", f_google)
-            # Dismiss Play Services / Credential Manager / in-app sheet cleanly
-            for _ in range(2):
-                f_chk = capture("02b-google-dismiss-check")
-                if re.search(r"Continue as Guest|Explore as Guest|Preparation Overview", f_chk["xml"], re.I):
-                    f = f_chk
-                    break
-                press_back(1.5)
-                f = capture("02c-after-google-back")
-        else:
-            record_feature("2. Native Google Sign-In (In-App)", "SKIP", "Already signed in / Login button hidden", f)
-
-        # 3. Guest Login Flow
+        # 2. Guest Login Flow (run full app suite first so Play Services dialog on Android 12 doesn't detach WebView a11y)
         guest_btn, guest_ok = find_clickable(f["xml"], re.compile(r"^(Skip|Continue as Guest|Explore as Guest)$", re.I), w, h)
         if guest_btn and guest_ok:
             tap_node(guest_btn, 2.5)
-            f = capture("03-guest-home")
+            f = capture("02-guest-home")
             if re.search(r"Preparation Overview|Live Tests|Subjects", f["xml"], re.I):
-                record_feature("3. Continue as Guest", "PASS", "Entered Home Dashboard cleanly", f)
+                record_feature("2. Continue as Guest", "PASS", "Entered Home Dashboard cleanly", f)
             else:
                 issues.append({"title": "Guest login did not land on Home Dashboard", "severity": "major", "screens": [f["screen"]]})
-                record_feature("3. Continue as Guest", "FAIL", "Did not land on Home Dashboard", f)
+                record_feature("2. Continue as Guest", "FAIL", "Did not land on Home Dashboard", f)
         else:
-            record_feature("3. Continue as Guest", "PASS", "Landed directly on Home Dashboard", f)
+            record_feature("2. Continue as Guest", "PASS", "Landed directly on Home Dashboard", f)
 
         # 4. Home Dashboard + Scroll + Theme Toggle
         f = ensure_home()
@@ -519,6 +493,34 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
                 record_feature(feat_title, "WARN", "Drawer item not found", f_drawer)
                 press_back(1.0)
 
+        # Capture app-session logcat BEFORE final restart so _wait_until_home_or_login doesn't clear Steps 1-15 logs
+        app_session_log = phone.adb("logcat", "-d", quiet=True) or ""
+
+        # 16. Clean Restart -> Native In-App Google Sign-In Verification (scrolls down if large font pushes button below fold)
+        phone.restart()
+        dat._wait_until_home_or_login(phone, timeout_s=25.0)
+        f_login2 = capture("16-login-restart")
+        g_btn2, g_ok2 = find_clickable(f_login2["xml"], re.compile(r"Continue with Google|Sign in with Google", re.I), w, h)
+        if not (g_btn2 and g_ok2) or g_btn2["centre"][1] > int(h * 0.90):
+            scroll_down()
+            f_login2 = capture("16b-login-scrolled")
+            g_btn2, g_ok2 = find_clickable(f_login2["xml"], re.compile(r"Continue with Google|Sign in with Google", re.I), w, h)
+        if g_btn2 and g_ok2:
+            tap_node(g_btn2, 3.0)
+            f_g = capture("16c-google-signin-inapp")
+            opened_browser = any(b in f_g["pkgs"] for b in BROWSER_PKGS) or bool(BROWSER_WINDOW_RE.search(f_g["focus"]))
+            if opened_browser:
+                issues.append({
+                    "title": "Google Sign-In opened external browser/Chrome Custom Tab instead of in-app",
+                    "severity": "blocker",
+                    "screens": [f_g["screen"]],
+                })
+                record_feature("16. Native Google Sign-In (In-App)", "FAIL", "Escaped to browser", f_g)
+            else:
+                record_feature("16. Native Google Sign-In (In-App)", "PASS", "Stayed 100% in-app (no Chrome/browser)", f_g)
+        else:
+            record_feature("16. Native Google Sign-In (In-App)", "WARN", "Continue with Google button not visible", f_login2)
+
     except Exception as suite_exc:
         issues.append({
             "title": f"Test runner interrupted at step: {type(suite_exc).__name__}: {str(suite_exc)[:120]}",
@@ -526,8 +528,8 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
             "screens": [frames[-1]["screen"]] if frames else ["map-01/01"],
         })
 
-    # 16. Logcat Crash & JS Error Audit across complete Android 10 session
-    raw_log = phone.adb("logcat", "-d", quiet=True)
+    # 17. Logcat Crash & JS Error Audit across complete Android 10-14 session
+    raw_log = (app_session_log if "app_session_log" in locals() else "") + "\n" + (phone.adb("logcat", "-d", quiet=True) or "")
     if raw_log:
         (results_dir / "full-app-logcat.txt").write_text(raw_log[-60000:], encoding="utf-8")
         fatal_lines = [
