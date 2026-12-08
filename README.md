@@ -53,6 +53,17 @@ gh workflow run agent-testers.yml -f source_repo=you/app -f app_id=com.you.app \
 
 Or let Claude set it up for you: `/plugin marketplace add pierridotite/mobile-agent-testers`, then `/plugin install mobile-agent-testers@mobile-agent-testers`.
 
+### Reports on GitHub Pages, with no terminal
+
+This fork decrypts and publishes results on GitHub's servers. Nothing but a browser is needed:
+
+1. Add the private key half of `results_public.pem` as the `RESULTS_PRIVATE_KEY` secret (Settings > Secrets and variables > Actions). The `Reports` workflow uses it only to open the encrypted `results-*` artifacts, and first checks that it matches the committed public key.
+2. Every successful **Agent testers** run triggers **Reports** by itself: it downloads the artifacts, writes `runs/<id>/SUMMARY.md`, a page per persona with its report and screenshots, and deploys the site with Pages.
+3. The site is `https://<owner>.github.io/<repo>/` (turn on Pages once: Settings > Pages > Source: **GitHub Actions**).
+4. To publish an older run: Actions > Reports > Run workflow, with the run id.
+
+A `map: robot` run calls no model: its pages show the screens the robot reached and say that no agent wrote a report. Results are public once decrypted, so only publish runs you are happy to share.
+
 Every input (builds, briefs, bug reports, cheaper models, build arguments, video) and the supported frameworks: [docs/configuration.md](docs/configuration.md).
 
 <details>
