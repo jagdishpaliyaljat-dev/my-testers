@@ -90,6 +90,96 @@
     "device": {"name": "Pixel 8, Android 15", "profile": "pixel_8", "android_api": 35, "font_scale": 1.0, "theme": "dark"}
   },
   {
+    "id": "aarav",
+    "platform": "android",
+    "profile": "CS undergrad, 20, dark mode user in Bengaluru, expects instant Google sign-in.",
+    "goal": "Tap Continue with Google and verify dark mode contrast and OAuth handover.",
+    "locale": "en-IN",
+    "geo": [12.9716, 77.5946],
+    "device": {"name": "Pixel 6, Android 13, Dark", "profile": "pixel_6", "android_api": 33, "font_scale": 1.0, "theme": "dark"}
+  },
+  {
+    "id": "priya",
+    "platform": "android",
+    "profile": "SSC aspirant, 24, uses 1.3x display font and high contrast on a compact phone.",
+    "goal": "Scroll if needed to find Continue with Google and test sign-in flow.",
+    "locale": "hi-IN",
+    "geo": [26.9124, 75.7873],
+    "device": {"name": "Pixel 5, Android 12, 130% HC", "profile": "pixel_5", "android_api": 31, "font_scale": 1.3, "theme": "light", "increase_contrast": true}
+  },
+  {
+    "id": "rohit",
+    "platform": "android",
+    "profile": "Rural exam candidate, 26, uses slow edge data while travelling.",
+    "goal": "Tap Continue with Google on a slow network without hangs or crashes.",
+    "locale": "en-IN",
+    "geo": [26.2389, 73.0243],
+    "device": {"name": "Pixel 7, Android 14, Slow", "profile": "pixel_7", "android_api": 34, "font_scale": 1.15, "theme": "dark", "network": "slow"}
+  },
+  {
+    "id": "kavya",
+    "platform": "android",
+    "profile": "RAS candidate, 27, reads with 150% font scale to reduce eye strain.",
+    "goal": "Check Continue with Google button fit and tap response at 150% text scale.",
+    "locale": "hi-IN",
+    "geo": [24.5854, 73.7125],
+    "device": {"name": "Pixel 6, Android 13, 150%", "profile": "pixel_6", "android_api": 33, "font_scale": 1.5, "theme": "light"}
+  },
+  {
+    "id": "vikram",
+    "platform": "android",
+    "profile": "Night-shift aspirant, 29, uses an older Android 10 phone in dark theme.",
+    "goal": "Verify Google Sign-In button renders cleanly in Android 10 dark mode WebView.",
+    "locale": "en-IN",
+    "geo": [25.2138, 75.8648],
+    "device": {"name": "Nexus 5X, Android 10, Dark", "profile": "Nexus 5X", "android_api": 29, "font_scale": 1.0, "theme": "dark"}
+  },
+  {
+    "id": "neha",
+    "platform": "android",
+    "profile": "UPSC aspirant, 25, Android 15 user expecting smooth Chrome Custom Tab OAuth.",
+    "goal": "Tap Continue with Google on Android 15 and check Chrome/Credential Manager handover.",
+    "locale": "en-IN",
+    "geo": [28.4595, 77.0266],
+    "device": {"name": "Pixel 8, Android 15, Light", "profile": "pixel_8", "android_api": 35, "font_scale": 1.15, "theme": "light"}
+  },
+  {
+    "id": "siddharth",
+    "platform": "android",
+    "profile": "Visually impaired student, 31, uses 200% font scaling in dark theme.",
+    "goal": "Verify Continue with Google can be scrolled to and tapped cleanly at 200% dark mode.",
+    "locale": "en-US",
+    "geo": [19.076, 72.8777],
+    "device": {"name": "Pixel 7, Android 14, 200% Dark", "profile": "pixel_7", "android_api": 34, "font_scale": 2.0, "theme": "dark"}
+  },
+  {
+    "id": "ananya",
+    "platform": "android",
+    "profile": "Commuter, 23, uses a small Android 11 phone with flaky mobile reception.",
+    "goal": "Tap Continue with Google on a flaky network without ANR or silent failure.",
+    "locale": "en-IN",
+    "geo": [22.7196, 75.8577],
+    "device": {"name": "Nexus 5, Android 11, Flaky", "profile": "Nexus 5", "android_api": 30, "font_scale": 1.15, "theme": "light", "network": "flaky"}
+  },
+  {
+    "id": "kabir",
+    "platform": "android",
+    "profile": "Banking exam student, 25, has protanopia and checks clear affordances.",
+    "goal": "Identify Continue with Google easily without relying on color alone.",
+    "locale": "hi-IN",
+    "geo": [28.0229, 73.3119],
+    "device": {"name": "Pixel 7, Android 14, Protanopia", "profile": "pixel_7", "android_api": 34, "font_scale": 1.0, "theme": "light", "color_filter": "protanopia"}
+  },
+  {
+    "id": "divya",
+    "platform": "android",
+    "profile": "College senior, 22, studies on an Android tablet in dark mode at 130% text size.",
+    "goal": "Check Google Login button alignment and OAuth handover on tablet layout.",
+    "locale": "en-IN",
+    "geo": [26.4499, 80.3319],
+    "device": {"name": "Pixel Tablet, Android 14, Dark", "profile": "pixel_tablet", "android_api": 34, "font_scale": 1.3, "theme": "dark"}
+  },
+  {
     "id": "clara",
     "platform": "ios",
     "profile": "Designer, 34, notices every misaligned pixel, refuses location access.",
