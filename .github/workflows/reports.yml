@@ -1,5 +1,6 @@
 # Decrypts the results of an Agent testers run and publishes them as a static
-# report site on GitHub Pages, with no terminal: Actions > Reports > Run workflow.
+# report site on GitHub Pages, with no terminal: it runs by itself when an Agent
+# testers run succeeds, or by hand: Actions > Reports > Run workflow.
 #
 # The results private key never leaves this job: RESULTS_PRIVATE_KEY (the contents
 # of ~/.mobile-agent-testers/<owner>_<repo>.pem created by setup.sh) is a repository
@@ -19,6 +20,10 @@ on:
       title:
         description: "App name shown on the site (empty = the repository name)"
         default: ""
+  # Every successful Agent testers run publishes its report here, with no click.
+  workflow_run:
+    workflows: ["Agent testers"]
+    types: [completed]
 permissions:
   actions: read      # download the artifacts of the run
   contents: read
@@ -27,7 +32,11 @@ permissions:
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   build:
+    # A manual dispatch can publish any run; the automatic one only a successful test run.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    env:
+      RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,7 +46,6 @@ jobs:
       - name: Private key, checked against results_public.pem
         env:
           RESULTS_PRIVATE_KEY: ${{ secrets.RESULTS_PRIVATE_KEY }}
-          RUN_ID: ${{ inputs.run_id }}
         run: |
           case "$RUN_ID" in ""|*[!0-9]*) echo "::error::run_id must be the number of a run"; exit 1 ;; esac
           if [ -z "$RESULTS_PRIVATE_KEY" ]; then
@@ -60,13 +68,11 @@ jobs:
       - name: Download, decrypt and summarize the run
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
         run: python3 scripts/collect_mobile.py "$RUN_ID" "$RUNNER_TEMP/results.pem" "runs/$RUN_ID" --repo "$GITHUB_REPOSITORY"
 
       - name: Build the static report site
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
           TITLE: ${{ inputs.title }}
           REPO: ${{ github.repository }}
         run: |
