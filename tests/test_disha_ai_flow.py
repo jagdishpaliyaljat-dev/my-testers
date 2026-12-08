@@ -59,6 +59,24 @@ class DishaAITestSuite(unittest.TestCase):
         same_code, _ = dat.classify_ai_response(before, before)
         self.assertEqual(same_code, "no_response")
 
+        crash = '<hierarchy><node text="Disha AI Tutor Encountered an Issue" /></hierarchy>'
+        crash_code, _ = dat.classify_ai_response(before, crash)
+        self.assertEqual(crash_code, "overlay_error_boundary")
+
+        auth = '<hierarchy><node text="Please sign in to your Disha account" /><node text="Sign In on Profile" /></hierarchy>'
+        auth_code, _ = dat.classify_ai_response(before, auth)
+        self.assertEqual(auth_code, "auth_required_english")
+
+    def test_closed_home_bottom_nav_is_not_flagged_as_open_modal(self):
+        home_xml = (
+            '<hierarchy>'
+            '<node text="Open Disha AI Tutor" bounds="[438,2175][643,2330]" />'
+            '<node text="Disha AI Tutor" bounds="[0,0][0,0]" />'
+            '</hierarchy>'
+        )
+        res = dat.check_ai_modal_layout(home_xml, 1080, 2400)
+        self.assertFalse(res["modal_open"])
+
     def test_workflow_and_runner_support_disha_ai_mode(self):
         wf = (ROOT / ".github/workflows/agent-testers.yml").read_text(encoding="utf-8")
         runner = (ROOT / "scripts/android/run_agent.sh").read_text(encoding="utf-8")

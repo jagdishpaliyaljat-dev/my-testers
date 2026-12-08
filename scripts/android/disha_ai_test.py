@@ -21,14 +21,15 @@ import google_login_test as glt  # noqa: E402
 SKIP_OR_GUEST_RE = re.compile(r"^(skip|continue as guest|explore as guest)$", re.I)
 PERMISSION_ALLOW_RE = re.compile(r"^(allow|while using the app|only this time|ok)$", re.I)
 DISHA_AI_TAB_RE = re.compile(r"^(open disha ai tutor|disha ai)$", re.I)
-AI_HEADER_RE = re.compile(r"Disha AI Tutor|24[×x]7 Rajasthan Exam AI Mentor", re.I)
+AI_HEADER_RE = re.compile(r"^(Disha AI Tutor|24[×x]7 Rajasthan Exam AI Mentor)$", re.I)
+OVERLAY_CRASH_RE = re.compile(r"Encountered an Issue", re.I)
 WEAKNESS_CARD_RE = re.compile(r"AI Weakness Diagnosis", re.I)
 SETTINGS_BTN_RE = re.compile(r"^(ai settings & models|configure|ai engine settings)$", re.I)
 SEND_BTN_RE = re.compile(r"^send message$", re.I)
 CLOSE_BTN_RE = re.compile(r"^close$", re.I)
 INPUT_HINT_RE = re.compile(r"Ask your exam doubt|Listening\.\.\.", re.I)
 FREE_OR_VIP_GATE_RE = re.compile(
-    r"VIP पास|VIP Pass|Unlock VIP Pass|मुफ़्त AI डाउट|Configure|API Key|Gemini|OpenRouter|POSTMORTEM|पोस्टमॉर्टम|अध्ययन नुस्खा|kadam|कदम",
+    r"VIP पास|VIP Pass|Unlock VIP Pass|मुफ़्त AI डाउट|Please sign in|Sign In on Profile|Check / Add API Key|Configure|API Key|Gemini|OpenRouter|POSTMORTEM|पोस्टमॉर्टम|अध्ययन नुस्खा|kadam|कदम",
     re.I,
 )
 
@@ -94,6 +95,7 @@ def check_ai_modal_layout(xml_text: str, screen_w: int, screen_h: int) -> dict:
         return {"modal_open": False, "overflow_labels": [], "missing_sections": ["xml_parse_error"]}
 
     all_texts = []
+    visible_texts = []
     overflow_labels = []
     for node in root.iter("node"):
         t = " ".join(((node.get("text") or "") + " " + (node.get("content-desc") or "")).split())
@@ -101,13 +103,16 @@ def check_ai_modal_layout(xml_text: str, screen_w: int, screen_h: int) -> dict:
             continue
         all_texts.append(t)
         box = parse_bounds(node.get("bounds", ""))
-        if box and box[2] > screen_w + 4 and len(t) <= 80:
-            overflow_labels.append(f"{t} (x2={box[2]} > w={screen_w})")
+        if box:
+            visible_texts.append(t)
+            if box[2] > screen_w + 4 and len(t) <= 80:
+                overflow_labels.append(f"{t} (x2={box[2]} > w={screen_w})")
 
     joined = "\n".join(all_texts)
-    modal_open = bool(AI_HEADER_RE.search(joined))
+    modal_open = any(AI_HEADER_RE.search(t) for t in visible_texts)
+    crashed = any(OVERLAY_CRASH_RE.search(t) for t in visible_texts)
     expected = [
-        ("header", re.compile(r"Disha AI Tutor", re.I)),
+        ("header", re.compile(r"^Disha AI Tutor$", re.I)),
         ("stats_total_practice", re.compile(r"Total Practice", re.I)),
         ("stats_accuracy", re.compile(r"Accuracy", re.I)),
         ("smart_suggestions", re.compile(r"Smart Suggestions Based on Your Data", re.I)),
@@ -115,10 +120,11 @@ def check_ai_modal_layout(xml_text: str, screen_w: int, screen_h: int) -> dict:
         ("send_button", SEND_BTN_RE),
     ]
     missing_sections = [
-        name for name, pat in expected if not any(pat.search(t) for t in all_texts)
+        name for name, pat in expected if not any(pat.search(t) for t in visible_texts)
     ]
     return {
         "modal_open": modal_open,
+        "crashed": crashed,
         "overflow_labels": overflow_labels[:10],
         "missing_sections": missing_sections,
         "joined_text": joined,
@@ -129,9 +135,13 @@ def classify_ai_response(xml_before: str, xml_after: str) -> tuple[str, str]:
     """Classify what happened inside Disha AI Tutor after tapping a prompt or sending a question."""
     if not xml_after:
         return "no_response", "Empty UI hierarchy after Disha AI interaction"
+    if OVERLAY_CRASH_RE.search(xml_after):
+        return "overlay_error_boundary", "Disha AI crashed into OverlayErrorBoundary (Encountered an Issue)"
     if FREE_OR_VIP_GATE_RE.search(xml_after) and xml_after != xml_before:
-        if re.search(r"VIP पास|Unlock VIP Pass", xml_after, re.I):
+        if re.search(r"VIP पास|VIP Pass|Unlock VIP Pass", xml_after, re.I):
             return "vip_gate_shown", "Disha AI opened cleanly and enforced VIP/Free feature gate notice"
+        if re.search(r"Please sign in|Sign In on Profile", xml_after, re.I):
+            return "auth_required_english", "Disha AI surfaced English sign-in guidance with Sign In CTA cleanly"
         if re.search(r"API Key|Gemini|OpenRouter|Configure", xml_after, re.I):
             return "api_key_or_ai_notice", "Disha AI responded with API key setup / assistant guidance"
         return "ai_reply_rendered", "Disha AI rendered assistant response card"
@@ -285,7 +295,13 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
                 time.sleep(3.0)
                 f_weak = capture("weakness-diagnosis-tap")
                 weakness_outcome, weakness_detail = classify_ai_response(f_ai["xml"], f_weak["xml"])
-                if weakness_outcome == "no_response":
+                if weakness_outcome == "overlay_error_boundary":
+                    issues.append({
+                        "title": weakness_detail,
+                        "severity": "critical",
+                        "screens": [f_weak["screen"]],
+                    })
+                elif weakness_outcome == "no_response":
                     issues.append({
                         "title": weakness_detail,
                         "severity": "major",
@@ -331,7 +347,13 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
                     taps += 1
                     time.sleep(3.5)
                     f_sent = capture("question-sent")
-                    custom_query_outcome, _ = classify_ai_response(f_typed["xml"], f_sent["xml"])
+                    custom_query_outcome, custom_desc = classify_ai_response(f_typed["xml"], f_sent["xml"])
+                    if custom_query_outcome == "overlay_error_boundary":
+                        issues.append({
+                            "title": custom_desc,
+                            "severity": "critical",
+                            "screens": [f_sent["screen"]],
+                        })
                 else:
                     custom_query_outcome = "send_button_missing"
                     issues.append({
@@ -381,7 +403,8 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
                 phone.back()
             time.sleep(1.5)
             f_closed = capture("after-close-ai")
-            closed_cleanly = not bool(AI_HEADER_RE.search(f_closed["xml"]))
+            closed_layout = check_ai_modal_layout(f_closed["xml"], f_closed["w"], f_closed["h"])
+            closed_cleanly = not closed_layout["modal_open"]
             if not closed_cleanly:
                 issues.append({
                     "title": "Disha AI Tutor modal remained open after tapping Close",
