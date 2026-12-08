@@ -11,7 +11,11 @@ FW=$2; [ "$FW" = auto ] && FW=$(bash "$ROOT/scripts/build/detect.sh")
 echo "Framework: $FW"
 q() { "$@" >>"$LOG" 2>&1; }
 fail() { echo "::error::Android build failed ($FW): see the encrypted build log"; exit 1; }
-npm_install() { [ -f package.json ] && { q npm ci || q npm install; }; return 0; }
+npm_install() {
+  if [ -f pnpm-lock.yaml ] && command -v pnpm >/dev/null; then q pnpm install --no-frozen-lockfile || fail
+  elif [ -f package.json ]; then { q npm ci || q npm install; }; fi
+  return 0
+}
 apk() { find "${1:-.}" -path "*build/outputs/apk/*$2*/*.apk" -not -name '*androidTest*' -not -name '*unaligned*' | head -1; }
 
 . "$ROOT/scripts/build/args.sh"; BUILD_ARGV=()
@@ -33,8 +37,13 @@ else build_args || exit 1; case "$FW" in
     npm_install; (cd android && q ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache ${BUILD_ARGV[@]+"${BUILD_ARGV[@]}"}) || fail; OUT=$(apk android release) ;;
   capacitor)
     # Release APKs are unsigned in a fresh Capacitor project: the debug APK is self-contained
-    npm_install; q npm run build --if-present; q npx cap sync android || fail
-    (cd android && q ./gradlew assembleDebug --build-cache ${BUILD_ARGV[@]+"${BUILD_ARGV[@]}"}) || fail; OUT=$(apk android debug) ;;
+    npm_install
+    if [ -f pnpm-lock.yaml ] && command -v pnpm >/dev/null; then
+      q pnpm run --if-present build && q pnpm exec cap sync android || fail
+    else
+      q npm run build --if-present; q npx cap sync android || fail
+    fi
+    (cd android && chmod +x gradlew && q ./gradlew assembleDebug --build-cache ${BUILD_ARGV[@]+"${BUILD_ARGV[@]}"}) || fail; OUT=$(apk android debug) ;;
   nativescript)
     npm_install
     command -v ns >/dev/null || q npm install -g nativescript || fail
