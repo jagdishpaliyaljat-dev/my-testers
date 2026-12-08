@@ -140,6 +140,8 @@ case "${MAP:-none}" in
     PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/android/google_login_test.py "results/$PERSONA" --app-id "$APP_ID" --persona "$PERSONA" || true ;;
   disha-ai)
     PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/android/disha_ai_test.py "results/$PERSONA" --app-id "$APP_ID" --persona "$PERSONA" || true ;;
+  full-app)
+    PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/android/full_app_test.py "results/$PERSONA" --app-id "$APP_ID" --persona "$PERSONA" || true ;;
   robot|robot+agent|robot+haiku)
     PATH="$PWD/scripts/android/shim:$PATH" python3 scripts/android/crawl.py "results/$PERSONA" --app-id "$APP_ID" --persona "$PERSONA" || true
     BLOCKED=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("blocked", [])))' "results/$PERSONA/findings.json" 2>/dev/null || echo 0)

@@ -76,7 +76,7 @@ on:
       map:
         description: "Experimental, Android: map every screen. robot = no model, free; robot+agent = an agent only for the forms the robot could not pass; robot+haiku = the same, Haiku first and your model only if Haiku opens nothing new; changes = no model, what changed since traces/<app>/map.json, and the kept traces of replay_traces replayed once (docs/dashboard.md). Use one persona: its phone settings are kept"
         type: choice
-        options: [none, robot, robot+agent, robot+haiku, changes, google-login, disha-ai]
+        options: [none, robot, robot+agent, robot+haiku, changes, google-login, disha-ai, full-app]
         default: none
       replay_traces:
         description: "Experimental, Android: no agent. Replays the traces kept in this folder (<folder>/<persona>/*.trace.json) on each persona's phone, with no model (docs/replay.md)"
