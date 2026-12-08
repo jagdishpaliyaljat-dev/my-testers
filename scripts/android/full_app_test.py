@@ -29,6 +29,8 @@ FATAL_LOG_RE = re.compile(
     re.I,
 )
 PERSONAL_API_RE = re.compile(r"(personalAiKeys|AI Engine Settings|AI Settings & Models|Use Custom API Key)", re.I)
+BROWSER_PKGS = ("com.android.chrome", "org.chromium.webview_shell", "com.sec.android.app.sbrowser")
+BROWSER_WINDOW_RE = re.compile(r"com\.android\.chrome|CustomTab", re.I)
 
 
 def extract_texts_and_overflow(xml_text: str, screen_w: int) -> tuple[list[str], list[str], list[dict]]:
@@ -215,7 +217,7 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
     if google_btn and google_ok:
         tap_node(google_btn, 3.0)
         f_google = capture("02-google-signin-inapp")
-        opened_browser = any(b in f_google["pkgs"] for b in glt.BROWSER_PKGS) or bool(glt.BROWSER_WINDOW_RE.search(f_google["focus"]))
+        opened_browser = any(b in f_google["pkgs"] for b in BROWSER_PKGS) or bool(BROWSER_WINDOW_RE.search(f_google["focus"]))
         if opened_browser:
             issues.append({
                 "title": "Google Sign-In opened external browser/Chrome Custom Tab instead of in-app",

@@ -53,3 +53,5 @@ def test_check_frame_health_catches_error_boundary_and_overflow_and_personal_key
     st3, _ = fat.check_frame_health("Settings", {"xml": key_xml, "w": 1080, "screen": "map-01/04"}, key_issues)
     assert st3 == "FAIL"
     assert "API key" in key_issues[0]["title"]
+    assert "com.android.chrome" in fat.BROWSER_PKGS
+    assert fat.BROWSER_WINDOW_RE.search("com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity")
