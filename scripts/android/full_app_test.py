@@ -196,22 +196,21 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
             return cand2, f_sc
         return (cand2 if (cand2 and ok2) else (cand if (cand and ok) else None)), f_sc
 
-    def ensure_home(max_backs: int = 4) -> dict:
+    def ensure_home(max_backs: int = 5) -> dict:
         f_cur = capture("nav-check-home")
         for _ in range(max_backs):
-            if re.search(r"Preparation Overview", f_cur["xml"], re.I):
-                return f_cur
-            exit_btn, exit_ok = find_clickable(
+            overlay_close, overlay_ok = find_clickable(
                 f_cur["xml"],
-                re.compile(r"^(Exit|Leave|Quit|Yes|Confirm Exit|End Session|Close|Dismiss)$", re.I),
+                re.compile(r"^(Close create test|Close drawer|Back to Dashboard|Exit|Leave|Quit|Yes|Confirm Exit|End Session|Close|Dismiss)$", re.I),
                 f_cur["w"],
                 f_cur["h"],
             )
-            if exit_btn and exit_ok:
-                tap_node(exit_btn, 1.3)
+            if overlay_close and overlay_ok:
+                tap_node(overlay_close, 1.3)
                 f_cur = capture("exit-overlay")
-                if re.search(r"Preparation Overview", f_cur["xml"], re.I):
-                    return f_cur
+                continue
+            if re.search(r"Preparation Overview", f_cur["xml"], re.I):
+                return f_cur
             home_tab, home_ok = find_clickable(f_cur["xml"], re.compile(r"^Home$", re.I), f_cur["w"], f_cur["h"])
             if home_tab and home_ok:
                 tap_node(home_tab, 1.5)
@@ -366,16 +365,23 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
                     topic_item, topic_ok = find_clickable(f_topics["xml"], re.compile(r"\d+\s+QUESTIONS?|PYQ|Practice", re.I), w, h)
                     if topic_item and topic_ok:
                         tap_node(topic_item, 2.2)
-                        f_quiz = capture("09d-mcq-session")
-                        st_quiz, _ = check_frame_health("MCQ Practice Session", f_quiz, issues)
-                        opt_btn, opt_ok = find_clickable(f_quiz["xml"], re.compile(r"^(\(?[A-E]\)?[\.\s]|A\.|Option|Start Practice)", re.I), w, h)
-                        if opt_btn and opt_ok:
-                            tap_node(opt_btn, 1.5)
-                            f_opt = capture("09e-mcq-after-tap")
-                            st_opt, _ = check_frame_health("MCQ Option Interaction", f_opt, issues)
-                            quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top}) -> Quiz({st_quiz}) -> Option({st_opt})"
+                        f_mode = capture("09d-practice-mode-picker")
+                        st_mode, _ = check_frame_health("Practice Mode Picker", f_mode, issues)
+                        pm_btn, pm_ok = find_clickable(f_mode["xml"], re.compile(r"Practice Mode", re.I), w, h)
+                        if pm_btn and pm_ok:
+                            tap_node(pm_btn, 2.2)
+                            f_quiz = capture("09e-mcq-session")
+                            st_quiz, _ = check_frame_health("MCQ Practice Session", f_quiz, issues)
+                            opt_btn, opt_ok = find_clickable(f_quiz["xml"], re.compile(r"^(\(?[A-E]\)?[\.\s]|A\b)", re.I), w, h)
+                            if opt_btn and opt_ok:
+                                tap_node(opt_btn, 1.5)
+                                f_opt = capture("09f-mcq-after-tap")
+                                st_opt, _ = check_frame_health("MCQ Option Interaction", f_opt, issues)
+                                quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top}) -> Mode({st_mode}) -> Quiz({st_quiz}) -> Option({st_opt})"
+                            else:
+                                quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top}) -> Mode({st_mode}) -> Quiz({st_quiz})"
                         else:
-                            quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top}) -> Quiz({st_quiz})"
+                            quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top}) -> Mode({st_mode})"
                     else:
                         quiz_detail = f"Subjects({st_subj}) -> Chapters({st_chap}) -> Topics({st_top})"
                 else:
@@ -504,7 +510,7 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
                 st_dest, det_dest = check_frame_health(feat_title, f_dest, issues)
                 record_feature(feat_title, st_dest, det_dest, f_dest)
                 if is_modal:
-                    c_btn, c_ok = find_clickable(f_dest["xml"], re.compile(r"^(Close|Go back)$", re.I), w, h)
+                    c_btn, c_ok = find_clickable(f_dest["xml"], re.compile(r"^(Close|Go back|Back to Dashboard)$", re.I), w, h)
                     if c_btn and c_ok:
                         tap_node(c_btn, 1.2)
                     else:
