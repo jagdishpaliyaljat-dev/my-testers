@@ -369,29 +369,19 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
                     "screens": [latest_frame["screen"]],
                 })
 
-            # Step 4: Open AI Settings & Models drawer cleanly
+            # Step 4: Assert User App exposes ZERO personal API key / AI Settings configuration
             latest_frame = frames[-1]
             set_btn, set_ok = find_node(latest_frame["xml"], SETTINGS_BTN_RE, latest_frame["w"], latest_frame["h"])
-            if set_btn and set_ok:
-                phone.tap(*set_btn["centre"])
-                taps += 1
-                time.sleep(2.0)
-                f_set = capture("ai-settings-opened")
-                settings_opened = bool(re.search(r"AI Tutor Engine|Gemini|OpenRouter|API Key|Settings", f_set["xml"], re.I))
-                if not settings_opened:
-                    issues.append({
-                        "title": "AI Settings button did not open AI Engine Settings modal",
-                        "severity": "minor",
-                        "screens": [f_set["screen"]],
-                    })
-                # Close settings modal via Close button or Back
-                cls_btn, cls_ok = find_node(f_set["xml"], CLOSE_BTN_RE, f_set["w"], f_set["h"])
-                if cls_btn and cls_ok:
-                    phone.tap(*cls_btn["centre"])
-                    taps += 1
-                else:
-                    phone.back()
-                time.sleep(1.2)
+            has_user_key_copy = bool(
+                re.search(r"Add Free Gemini|Custom Gemini API Key|personal Gemini|My Personal Keys|Configure", latest_frame["xml"], re.I)
+            )
+            if (set_btn and set_ok) or has_user_key_copy:
+                settings_opened = True
+                issues.append({
+                    "title": "User App exposed personal API key setup controls (must be Admin Panel only)",
+                    "severity": "major",
+                    "screens": [latest_frame["screen"]],
+                })
 
             # Step 5: Close Disha AI Tutor modal cleanly
             f_pre_close = capture("before-close-ai")
