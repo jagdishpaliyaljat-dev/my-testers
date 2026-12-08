@@ -66,16 +66,18 @@ def is_login_settled(xml_text: str) -> bool:
     return btn is not None and (btn["bounds"][3] - btn["bounds"][1]) >= 36
 
 
-def _wait_for_login_ready(phone, timeout_s: float = 20.0) -> None:
+def _wait_for_login_ready(phone, timeout_s: float = 25.0) -> None:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         phone.adb("shell", "rm", "-f", "/data/local/tmp/gl_wait.xml", quiet=True)
         phone.adb("shell", "uiautomator", "dump", "/data/local/tmp/gl_wait.xml", quiet=True)
         xml_text = phone.adb("exec-out", "cat", "/data/local/tmp/gl_wait.xml", quiet=True)
         if is_login_settled(xml_text):
-            time.sleep(1.0)
+            time.sleep(1.5)
+            phone.adb("logcat", "-c", quiet=True)
             return
         time.sleep(1.5)
+    phone.adb("logcat", "-c", quiet=True)
 
 
 def classify_post_tap(xml_texts, pkgs, focus_line: str, logcat_text: str):
@@ -155,7 +157,8 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
     current = f1
     while (btn is None or not on_screen) and scroll_attempts < 3:
         scroll_attempts += 1
-        phone.adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.72)), str(w // 2), str(int(h * 0.35)), "400")
+        # Slow 1000ms drag avoids fling inertia so WebView accessibility bounds match rendered pixels
+        phone.adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.70)), str(w // 2), str(int(h * 0.38)), "1000")
         time.sleep(2.5)
         current = capture(f"scroll-{scroll_attempts}")
         btn, on_screen = find_google_button(current["xml"], current["w"], current["h"])
@@ -169,6 +172,14 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
         phone.tap(cx, cy)
         tap_count += 1
         time.sleep(1.5)
+        # On 200%-font WebViews, uiautomator bounds after swipe can point slightly high into Email input;
+        # if soft keyboard opened with no Google Sign-In state change, dismiss keyboard and tap the button band.
+        if "mInputShown=true" in phone.adb("shell", "dumpsys", "input_method", quiet=True):
+            phone.back()
+            time.sleep(1.0)
+            phone.tap(w // 2, int(h * 0.70))
+            tap_count += 1
+            time.sleep(1.5)
         f_post1 = capture("post-tap-3s")
         time.sleep(4.5)
         f_post2 = capture("post-tap-8s")
