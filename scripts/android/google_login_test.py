@@ -56,6 +56,28 @@ def parse_screen_size(look_output: str):
     return 1080, 2400
 
 
+def is_login_settled(xml_text: str) -> bool:
+    """True only when startup splash has dismissed and LoginPage buttons have real non-zero bounds."""
+    if not xml_text or "com.rajexam.prep" not in xml_text:
+        return False
+    if re.search(r"Preparing your study workspace|Opening Sign In", xml_text, re.I):
+        return False
+    btn, _ = find_google_button(xml_text, 1080, 2400)
+    return btn is not None and (btn["bounds"][3] - btn["bounds"][1]) >= 36
+
+
+def _wait_for_login_ready(phone, timeout_s: float = 20.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        phone.adb("shell", "rm", "-f", "/data/local/tmp/gl_wait.xml", quiet=True)
+        phone.adb("shell", "uiautomator", "dump", "/data/local/tmp/gl_wait.xml", quiet=True)
+        xml_text = phone.adb("exec-out", "cat", "/data/local/tmp/gl_wait.xml", quiet=True)
+        if is_login_settled(xml_text):
+            time.sleep(1.0)
+            return
+        time.sleep(1.5)
+
+
 def classify_post_tap(xml_texts, pkgs, focus_line: str, logcat_text: str):
     """Determine how the Google Sign-In tap resolved on this Android device."""
     joined_txt = "\n".join(xml_texts)
@@ -82,6 +104,7 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
     phone = crawl.Phone(app_id)
     phone.adb("logcat", "-c", quiet=True)
     phone.restart()
+    _wait_for_login_ready(phone, timeout_s=20.0)
 
     issues = []
     frames = []
@@ -132,8 +155,8 @@ def run_check(results_dir: Path, app_id: str, persona: str) -> dict:
     current = f1
     while (btn is None or not on_screen) and scroll_attempts < 3:
         scroll_attempts += 1
-        phone.adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.78)), str(w // 2), str(int(h * 0.30)), "350")
-        time.sleep(1.0)
+        phone.adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.72)), str(w // 2), str(int(h * 0.35)), "400")
+        time.sleep(2.5)
         current = capture(f"scroll-{scroll_attempts}")
         btn, on_screen = find_google_button(current["xml"], current["w"], current["h"])
 

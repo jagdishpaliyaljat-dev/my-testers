@@ -37,6 +37,14 @@ class GoogleLoginFlowTests(unittest.TestCase):
         code4, _ = glt.classify_post_tap(["Sign in to DISHA PYQ"], {"com.rajexam.prep"}, "", "")
         self.assertEqual(code4, "no_observable_response")
 
+    def test_is_login_settled_rejects_splash_and_zero_bounds(self):
+        splash = '<hierarchy><node package="com.rajexam.prep" text="Preparing your study workspace..." /><node text="Continue with Google" bounds="[110,1764][971,1794]" /></hierarchy>'
+        self.assertFalse(glt.is_login_settled(splash))
+        zero = '<hierarchy><node package="com.rajexam.prep" text="Sign In" /><node text="Continue with Google" bounds="[0,0][0,0]" /></hierarchy>'
+        self.assertFalse(glt.is_login_settled(zero))
+        ready = '<hierarchy><node package="com.rajexam.prep" text="Sign In" /><node text="Continue with Google" bounds="[110,1141][971,1265]" /></hierarchy>'
+        self.assertTrue(glt.is_login_settled(ready))
+
     def test_workflow_and_runner_support_google_login_mode(self):
         wf = (ROOT / ".github/workflows/agent-testers.yml").read_text(encoding="utf-8")
         runner = (ROOT / "scripts/android/run_agent.sh").read_text(encoding="utf-8")
