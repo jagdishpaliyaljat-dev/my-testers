@@ -242,3 +242,27 @@ class MapStatsTest(unittest.TestCase):
         self.assertNotIn("private", printed.getvalue())
         # no Haiku file: nothing about Haiku
         self.assertNotIn("haiku_first", map_stats.stats(folder, big, folder / "missing.json"))
+
+
+class RestartReadinessTest(unittest.TestCase):
+    def test_restart_waits_past_unlabeled_root_and_foreign_controls(self):
+        from unittest import mock
+
+        phone = crawl.Phone(APP)
+        polls = [
+            # Poll 1: launcher control + empty app window (must keep waiting)
+            '<hierarchy><node package="com.google.android.apps.nexuslauncher" clickable="true" text="Chrome" bounds="[0,0][100,100]"/><node package="com.example.shop" clickable="true" resource-id="root" text="" bounds="[0,0][1000,1800]"/></hierarchy>',
+            # Poll 2: app's own real button appears -> stop polling
+            '<hierarchy><node package="com.example.shop" class="android.widget.Button" clickable="true" text="Sign In" bounds="[100,200][900,320]"/></hierarchy>',
+        ]
+
+        def fake_adb(*args, quiet=False):
+            if args[:2] == ("exec-out", "cat"):
+                return polls.pop(0)
+            if args[:2] == ("shell", "dumpsys"):
+                return "requested permissions:\ninstall permissions:"
+            return ""
+
+        with mock.patch.object(phone, "adb", side_effect=fake_adb), mock.patch.object(crawl.time, "sleep"):
+            phone.restart()
+        self.assertEqual(polls, [])

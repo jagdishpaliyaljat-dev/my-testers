@@ -135,6 +135,59 @@ class AndroidScreenElements(unittest.TestCase):
                 self.assertEqual(saved.size, (540, 1200))
             self.assertTrue((out_dir / "01.xml").exists())
 
+    @unittest.skipUnless(HAS_PIL, "Pillow is not installed")
+    def test_retries_uiautomator_dump_when_xml_is_transiently_empty(self):
+        retry_adb = """#!/usr/bin/env bash
+if [ "$1" = "exec-out" ] && [ "$2" = "screencap" ]; then
+  cat "$FAKE_PNG"
+elif [ "$1" = "exec-out" ] && [ "$2" = "cat" ]; then
+  c=$(cat "$COUNT_FILE" 2>/dev/null || echo 0)
+  c=$((c + 1))
+  echo "$c" > "$COUNT_FILE"
+  if [ "$c" -ge 2 ]; then
+    cat "$FAKE_XML"
+  else
+    echo "cat: /data/local/tmp/ui.xml: No such file or directory"
+  fi
+elif [ "$1" = "shell" ] && [ "$2" = "wm" ] && [ "$3" = "density" ]; then
+  echo "Physical density: 420"
+fi
+"""
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            bin_dir = tmp / "bin"
+            bin_dir.mkdir()
+            adb_bin = bin_dir / "adb"
+            adb_bin.write_text(retry_adb, encoding="utf-8")
+            adb_bin.chmod(0o755)
+            fake_png = tmp / "in.png"
+            Image.new("RGB", (1080, 2400), (240, 240, 240)).save(fake_png)
+            fake_xml = tmp / "ui.xml"
+            fake_xml.write_text(SAMPLE_XML, encoding="utf-8")
+            out_dir = tmp / "out"
+            count_file = tmp / "count"
+            env = dict(
+                os.environ,
+                PATH=f"{bin_dir}:{os.environ['PATH']}",
+                RUNNER_TEMP=str(tmp),
+                FAKE_PNG=str(fake_png),
+                FAKE_XML=str(fake_xml),
+                COUNT_FILE=str(count_file),
+            )
+            env.pop("COLOR_FILTER", None)
+            env.pop("ECR_ACTION_LOG", None)
+            done = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/android/screen.py"), str(out_dir), "01"],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(count_file.read_text(encoding="utf-8").strip(), "2")
+            self.assertIn("<hierarchy", (out_dir / "01.xml").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,7 @@ Saves <dir>/<NN>.png at HALF size (cheaper to read) and prints each element
 with its centre in REAL screen pixels, ready for `adb shell input tap X Y`.
 Also prints crashes logged since the previous call, and an accessibility check
 (controls with no name, touch targets under 48 dp) when the screen fails it."""
-import io, os, re, subprocess, sys
+import io, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -52,8 +52,15 @@ def main(argv=None):
     img.resize((w // 2, h // 2)).save(out / f"{nn}.png")
     print(f"screenshot: {out}/{nn}.png (screen {w}x{h}; image is half size: multiply positions read on it by 2)")
     # Out of the shared storage: the app could show it in a file picker, and a path that picks it would not replay
-    adb("shell", "uiautomator", "dump", "/data/local/tmp/ui.xml")
-    xml = adb("exec-out", "cat", "/data/local/tmp/ui.xml")
+    xml = ""
+    for attempt in range(3):
+        adb("shell", "rm", "-f", "/data/local/tmp/ui.xml")
+        adb("shell", "uiautomator", "dump", "/data/local/tmp/ui.xml")
+        xml = adb("exec-out", "cat", "/data/local/tmp/ui.xml")
+        if "<hierarchy" in xml:
+            break
+        if attempt < 2:
+            time.sleep(1)
     try:
         root = ET.fromstring(xml[xml.find("<"):])
     except ET.ParseError:

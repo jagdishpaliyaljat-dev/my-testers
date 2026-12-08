@@ -91,6 +91,7 @@ def read_view(xml_text):
         if len(bounds) != 4 or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
             continue
         item = {"label": label_of(node)[:120], "id": (node.get("resource-id") or "").strip(),
+                "package": package,
                 "centre": ((bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2),
                 "password": node.get("password") == "true"}
         if node.get("class", "").endswith("EditText"):
@@ -175,9 +176,14 @@ class Phone:
         self.adb("shell", "monkey", "-p", self.app_id, "-c", "android.intent.category.LAUNCHER", "1", quiet=True)
         for _ in range(15):   # a first start can take a while (a splash screen, a JavaScript bundle to load)
             time.sleep(3)
+            self.adb("shell", "rm", "-f", "/data/local/tmp/crawl.xml", quiet=True)
             self.adb("shell", "uiautomator", "dump", "/data/local/tmp/crawl.xml", quiet=True)
             packages, fields, controls = read_view(self.adb("exec-out", "cat", "/data/local/tmp/crawl.xml", quiet=True))
-            if self.app_id in packages and (fields or controls):
+            if self.app_id not in packages:
+                continue
+            own_fields = [f for f in fields if f.get("package") == self.app_id]
+            own_controls = [c for c in controls if c.get("package") == self.app_id and (c["id"] != "root" or c["label"])]
+            if own_fields or own_controls:
                 break
 
 
@@ -267,6 +273,16 @@ class Crawler:
         (self.folder / "actions.tsv").write_text("", encoding="utf-8")
         self.number, self.filled = 0, set()
         self.phone.restart()
+        if hasattr(self.phone, "adb") and self.starts == 1:
+            diag = self.phone.adb(
+                "logcat", "-d", "-s",
+                "chromium:*", "Capacitor:*", "SystemWebViewClient:*", "AndroidRuntime:E", "*:S",
+                quiet=True,
+            )
+            if diag.strip():
+                (self.results / "startup-logcat.txt").write_text(
+                    "\n".join(diag.splitlines()[-250:]) + "\n", encoding="utf-8"
+                )
         self.look()
 
     def fill(self, screen):
