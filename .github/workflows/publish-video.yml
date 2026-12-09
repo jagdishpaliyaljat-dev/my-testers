@@ -1,0 +1,88 @@
+# Downloads an encrypted results artifact, decrypts it on GitHub's runner with
+# RESULTS_PRIVATE_KEY, and uploads the screen recording(s) as a plain artifact so
+# they can be downloaded/shared. The repo is public and the user asked for a
+# public video, so the video artifact is intentionally unencrypted.
+name: Publish video
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Agent testers run ID"
+        required: true
+      persona:
+        description: "Persona artifact name (results-<persona>)"
+        default: "anna"
+  workflow_run:
+    workflows: ["Agent testers"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  publish-video:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+      PERSONA: ${{ inputs.persona || 'anna' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check private key
+        env:
+          RESULTS_PRIVATE_KEY: ${{ secrets.RESULTS_PRIVATE_KEY }}
+        run: |
+          case "$RUN_ID" in ""|*[!0-9]*) echo "::error::run_id must be numeric"; exit 1 ;; esac
+          test -n "$RESULTS_PRIVATE_KEY" || { echo "::error::RESULTS_PRIVATE_KEY secret is missing"; exit 1; }
+          umask 077
+          printf '%s\n' "$RESULTS_PRIVATE_KEY" > "$RUNNER_TEMP/results.pem"
+          openssl pkey -in "$RUNNER_TEMP/results.pem" -pubout -out "$RUNNER_TEMP/pub.pem"
+          cmp -s "$RUNNER_TEMP/pub.pem" <(openssl pkey -pubin -in results_public.pem -pubout) || {
+            echo "::error::RESULTS_PRIVATE_KEY does not match results_public.pem"; exit 1; }
+
+      - name: Download encrypted results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/enc"
+          gh run download "$RUN_ID" -n "results-$PERSONA" -D "$RUNNER_TEMP/enc" --repo "$GITHUB_REPOSITORY"
+
+      - name: Decrypt results
+        run: |
+          set -euo pipefail
+          keybin=$(find "$RUNNER_TEMP/enc" -name '*.key.bin' | head -1)
+          enc=$(find "$RUNNER_TEMP/enc" -name '*.tgz.enc' | head -1)
+          test -n "$keybin" && test -n "$enc" || { echo "::error::encrypted results not found"; find "$RUNNER_TEMP/enc" -type f; exit 1; }
+          pass=$(openssl pkeyutl -decrypt -inkey "$RUNNER_TEMP/results.pem" -pkeyopt rsa_padding_mode:oaep -in "$keybin")
+          mkdir -p "$RUNNER_TEMP/out"
+          openssl enc -d -aes-256-cbc -pbkdf2 -in "$enc" -pass "pass:$pass" -out "$RUNNER_TEMP/results.tgz"
+          tar xzf "$RUNNER_TEMP/results.tgz" -C "$RUNNER_TEMP/out"
+          echo "Decrypted files:"
+          find "$RUNNER_TEMP/out" -type f | sort | tail -60
+
+      - name: Collect videos
+        id: collect
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/video"
+          found=0
+          while IFS= read -r -d '' f; do
+            cp "$f" "$RUNNER_TEMP/video/"
+            found=1
+          done < <(find "$RUNNER_TEMP/out" -type f \( -name '*.mp4' -o -name '*.webm' \) -print0)
+          if [ "$found" -eq 0 ]; then
+            echo "No video files found. Was record_video=true?" >&2
+            find "$RUNNER_TEMP/out" -type f | sort
+            exit 1
+          fi
+          echo "Videos:"
+          ls -lh "$RUNNER_TEMP/video"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-${{ env.PERSONA }}
+          path: ${{ runner.temp }}/video/
+          retention-days: 14
